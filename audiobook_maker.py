@@ -556,7 +556,7 @@ def main() -> None:
     parser.add_argument("--target_lufs", type=int, default=-16, help="Normalização LUFS alvo (ex.: -16)")
     parser.add_argument("--debug", action="store_true", help="Mostra logs de debug (silencedetect etc.)")
     parser.add_argument("--pdf", help="Documento PDF com páginas para sincronizar")
-    parser.add_argument("--sync_mode", choices=["auto","none","keywords"], default="auto", help="auto=pausas; keywords=detectar palavras; none=distribuir igualmente")
+    parser.add_argument("--sync_mode", choices=["auto","none","keywords"], default="none", help="auto=pausas; keywords=detectar palavras; none=distribuir igualmente")
     parser.add_argument("--page_silence_threshold_db", type=int, default=-35, help="Threshold dB p/ detectar pausas de virada de página")
     parser.add_argument("--page_min_silence_ms", type=int, default=900, help="Duração mínima de pausa p/ virada de página (ms)")
     parser.add_argument("--keywords", nargs="*", help="Lista de palavras-chave na ordem (ex.: capa 'pagina 1' 'pagina 2')")
