@@ -60,3 +60,5 @@ python audiobook_maker.py --input "voz.mp3" --images_dir "imagens/" --bg_music "
 
 ### Terminal
 python audiobook_maker.py --silence_threshold_db -45 --silence_min_ms 600 --denoise_nf -20 --gate  --target_lufs -18
+
+python audiobook_maker.py --bg_music "input/music/m1.mp3"

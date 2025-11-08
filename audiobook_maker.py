@@ -242,23 +242,29 @@ def process_voice(
             print(f"Fallback por silencedetect gerou {out_wav}", file=sys.stderr)
 
 def mix_with_music(voice_wav: Path, music: Path, out_wav: Path, music_gain_db: float, ducking: bool) -> None:
+    # Calcula duração da voz para loopear a música
+    voice_dur = run_ffprobe_duration(voice_wav)
     if ducking:
         filter_complex = (
-            "[1:a]volume={}dB[bg];"
-            "[0:a][bg]sidechaincompressor=threshold=-28dB:ratio=6:attack=10:release=250:makeup=3"
+            "[1:a]aloop=loop=-1:size=2e+09[music_loop];"
+            "[music_loop]volume={}dB[bg];"
+            "[0:a][bg]sidechaincompressor=threshold=-28dB:ratio=6:attack=10:release=250:makeup=3[out]"
         ).format(music_gain_db)
         run_ffmpeg(["-i", str(voice_wav), "-i", str(music),
                     "-filter_complex", filter_complex,
-                    "-map", "0:a", "-map", "1:a",
+                    "-map", "[out]",
+                    "-t", f"{voice_dur:.3f}",
                     "-ac", "2", "-ar", "48000", str(out_wav)])
     else:
         filter_complex = (
-            "[1:a]volume={}dB[mus];"
-            "[0:a][mus]amix=inputs=2:duration=first:dropout_transition=3,volume=1"
+            "[1:a]aloop=loop=-1:size=2e+09[music_loop];"
+            "[music_loop]volume={}dB[mus];"
+            "[0:a][mus]amix=inputs=2:duration=first:dropout_transition=3,volume=1[out]"
         ).format(music_gain_db)
         run_ffmpeg(["-i", str(voice_wav), "-i", str(music),
                     "-filter_complex", filter_complex,
-                    "-map", "0:a", "-map", "1:a",
+                    "-map", "[out]",
+                    "-t", f"{voice_dur:.3f}",
                     "-ac", "2", "-ar", "48000", str(out_wav)])
 
 def collect_images(images_arg: list[str] | None, images_dir: str | None) -> list[Path]:
@@ -542,14 +548,14 @@ def main() -> None:
     parser.add_argument("--images", nargs="*", help="Lista de imagens em ordem (jpg/png/webp)")
     parser.add_argument("--images_dir", help="Pasta com imagens (serão ordenadas pelo nome)")
     parser.add_argument("--bg_music", help="Caminho para música de fundo (mp3/wav) opcional")
-    parser.add_argument("--music_db", type=float, default=-18.0, help="Ganho da música em dB, ex: -20 (mais baixo)")
+    parser.add_argument("--music_db", type=float, default=-10.0, help="Ganho da música em dB, ex: -20 (mais baixo)")
     parser.add_argument("--ducking", action="store_true", help="Ativa ducking (música abaixa quando há voz)")
     parser.add_argument("--size", default="1920x1080", help="Tamanho do vídeo (padrão 1920x1080)")
     parser.add_argument("--fps", type=int, default=30, help="FPS do vídeo (padrão 30)")
     parser.add_argument("--out", help="Arquivo MP4 de saída")
     parser.add_argument("--no_silence_cut", action="store_true", help="Desliga o corte automático de silêncio")
     parser.add_argument("--silence_threshold_db", type=int, default=-35, help="Limite dB para detecção de silêncio (ex.: -35)")
-    parser.add_argument("--silence_min_ms", type=int, default=250, help="Duração mínima do silêncio em ms (ex.: 250)")
+    parser.add_argument("--silence_min_ms", type=int, default=900, help="Duração mínima do silêncio em ms (ex.: 250)")
     parser.add_argument("--denoise_nf", type=int, default=-25, help="Força do afftdn (mais negativo = mais redução)")
     parser.add_argument("--gate", action="store_true", help="Ativa noise gate (reduz ruído entre falas)")
     parser.add_argument("--deesser", action="store_true", help="Ativa de-esser leve")
@@ -625,11 +631,15 @@ def main() -> None:
         # Música: se não informada, tenta pegar a mais recente em input/music
         bg_path: Path | None = Path(args.bg_music) if args.bg_music else find_latest_file(proj["music"], ["*.mp3", "*.wav", "*.m4a", "*.flac", "*.aac", "*.ogg"])  # noqa
         if bg_path:
+            print(f"Música encontrada: {bg_path}")
             if not bg_path.exists():
                 print("Música de fundo não encontrada, seguindo sem música...", file=sys.stderr)
             else:
+                print(f"Mixando música com ganho {args.music_db}dB, ducking={'sim' if args.ducking else 'não'}")
                 mix_with_music(voice_proc, bg_path, final_audio, args.music_db, args.ducking)
                 final_audio_path = final_audio
+        else:
+            print("Nenhuma música encontrada em input/music/")
 
         # Saída: se não informada, salva em output/<nome_do_audio>.mp4
         out_mp4 = Path(args.out) if args.out else (proj["output"] / f"{src.stem}.mp4")
