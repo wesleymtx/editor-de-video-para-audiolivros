@@ -146,6 +146,7 @@ def process_voice(
     enable_gate: bool = False,
     enable_deesser: bool = False,
     target_lufs: int = -16,
+    bedtime_mode: bool = False,
     debug: bool = False
 ) -> None:
     """Processa voz com tentativa via silenceremove; se falhar, usa silencedetect + concat."""
@@ -161,14 +162,26 @@ def process_voice(
                 f"pan=mono|c0=0.5*c0+0.5*c1,"
                 f"silenceremove=start_periods=1:start_duration={dur:.3f}:start_threshold={thr_db}dB:stop_periods=1:stop_duration={dur:.3f}:stop_threshold={thr_db}dB"
             )
-        parts.append("highpass=f=80,lowpass=f=12000")
-        parts.append(f"afftdn=nf={denoise_nf}")
-        if enable_gate:
-            parts.append("agate=threshold=-40dB:ratio=2:attack=5:release=100")
-        if enable_deesser:
-            parts.append("deesser=i=4")
-        parts.append("acompressor=threshold=-18dB:ratio=2:attack=8:release=80:makeup=3")
-        parts.append(f"loudnorm=I={target_lufs}:TP=-1.5:LRA=8")
+        
+        # Modo para dormir: voz mais suave e relaxante
+        if bedtime_mode:
+            parts.append("highpass=f=90,lowpass=f=8500")
+            parts.append(f"afftdn=nf={denoise_nf - 3}")
+            parts.append("acompressor=threshold=-20dB:ratio=2.5:attack=15:release=150:makeup=1.8")
+            parts.append("aecho=0.3:0.12:40:0.04")  # só um toque de reverb
+            parts.append(f"loudnorm=I={target_lufs - 4}:TP=-2:LRA=6")
+
+        else:
+            # Modo normal: voz clara e enérgica
+            parts.append("highpass=f=80,lowpass=f=12000")
+            parts.append(f"afftdn=nf={denoise_nf}")
+            if enable_gate:
+                parts.append("agate=threshold=-40dB:ratio=2:attack=5:release=100")
+            if enable_deesser:
+                parts.append("deesser=i=4")
+            parts.append("acompressor=threshold=-18dB:ratio=2:attack=8:release=80:makeup=3")
+            parts.append(f"loudnorm=I={target_lufs}:TP=-1.5:LRA=8")
+        
         return ",".join(parts)
 
     tmp_dir = in_wav.parent
@@ -560,6 +573,7 @@ def main() -> None:
     parser.add_argument("--gate", action="store_true", help="Ativa noise gate (reduz ruído entre falas)")
     parser.add_argument("--deesser", action="store_true", help="Ativa de-esser leve")
     parser.add_argument("--target_lufs", type=int, default=-16, help="Normalização LUFS alvo (ex.: -16)")
+    parser.add_argument("--bedtime", action="store_true", help="Modo para dormir: voz suave, quente e relaxante com volume mais baixo")
     parser.add_argument("--debug", action="store_true", help="Mostra logs de debug (silencedetect etc.)")
     parser.add_argument("--pdf", help="Documento PDF com páginas para sincronizar")
     parser.add_argument("--sync_mode", choices=["auto","none","keywords"], default="none", help="auto=pausas; keywords=detectar palavras; none=distribuir igualmente")
@@ -624,6 +638,7 @@ def main() -> None:
             enable_gate=args.gate,
             enable_deesser=args.deesser,
             target_lufs=args.target_lufs,
+            bedtime_mode=args.bedtime,
             debug=args.debug
         )
 
